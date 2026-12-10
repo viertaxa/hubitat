@@ -23,6 +23,13 @@
 *     - 0.1.2: Add back in ability to enable debug messaging
 *     - 0.1.3: Cleanup of cruft and a bit of debug logging added
 *     - 0.1.4: Tiny bit of cleanup
+*     - 0.2.0: Lightweight refresh() (power only, 3 Meter Gets) with an overlap guard; the full
+*              27-Get refresh moved to a new refreshAll() command
+*              Report groups are now set with one dropdown per measurement (no multi-select needed)
+*              Pushed (report group) Current arrives as scale 1 and is now mapped to current (A)
+*              Reduced config traffic in updated()/initialize()
+*              Fixed multi-channel association removal (bare Integer passed where a List is required)
+*              Cleanup: undeclared variables, null-safe association handling, per-report property logging
 *
 */
 
@@ -46,6 +53,7 @@ metadata {
         capability 'VoltageMeasurement'
         capability 'Sensor'
 
+        command 'refreshAll'
         command 'getConfig'
         command 'resetMeterAccumulation'
 
@@ -102,25 +110,70 @@ metadata {
             description: 'Enter the wattage delta percentage that will result in a message to be sent',
             defaultValue: 10, required: true
 
-        input name: 'group1ReportValues', type: 'enum', title: 'Group 1 Reports',
-            description: 'Choose which values will be reported for group 1',
-            defaultValue: 2, options: reportOptions, multiple: true, required: true
-        input name: 'group2ReportValues', type: 'enum', title: 'Group 2 Reports',
-            description: 'Choose which values will be reported for group 2',
-            defaultValue: 1, options: reportOptions, multiple: true, required: true
-        input name: 'group3ReportValues', type: 'enum', title: 'Group 3 Reports',
-            description: 'Choose which values will be reported for group 3',
-            defaultValue: 0, options: reportOptions, multiple: true, required: true
+        input name: 'rptWTotal', type: 'enum', title: 'Power (W) - Total',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '1', required: true
+        input name: 'rptWClamp1', type: 'enum', title: 'Power (W) - Clamp 1',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '1', required: true
+        input name: 'rptWClamp2', type: 'enum', title: 'Power (W) - Clamp 2',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '1', required: true
+        input name: 'rptATotal', type: 'enum', title: 'Current (A) - Total',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
+        input name: 'rptAClamp1', type: 'enum', title: 'Current (A) - Clamp 1',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '1', required: true
+        input name: 'rptAClamp2', type: 'enum', title: 'Current (A) - Clamp 2',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '1', required: true
+        input name: 'rptVTotal', type: 'enum', title: 'Voltage (V) - Total',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '2', required: true
+        input name: 'rptVClamp1', type: 'enum', title: 'Voltage (V) - Clamp 1',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '2', required: true
+        input name: 'rptVClamp2', type: 'enum', title: 'Voltage (V) - Clamp 2',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '2', required: true
+        input name: 'rptKwhTotal', type: 'enum', title: 'Energy (kWh) - Total',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '3', required: true
+        input name: 'rptKwhClamp1', type: 'enum', title: 'Energy (kWh) - Clamp 1',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '3', required: true
+        input name: 'rptKwhClamp2', type: 'enum', title: 'Energy (kWh) - Clamp 2',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '3', required: true
+        input name: 'rptKvarTotal', type: 'enum', title: 'Reactive power (kVar) - Total',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
+        input name: 'rptKvarClamp1', type: 'enum', title: 'Reactive power (kVar) - Clamp 1',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
+        input name: 'rptKvarClamp2', type: 'enum', title: 'Reactive power (kVar) - Clamp 2',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
+        input name: 'rptKvarhTotal', type: 'enum', title: 'Reactive energy (kVarh) - Total',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
+        input name: 'rptKvarhClamp1', type: 'enum', title: 'Reactive energy (kVarh) - Clamp 1',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
+        input name: 'rptKvarhClamp2', type: 'enum', title: 'Reactive energy (kVarh) - Clamp 2',
+            description: 'Which report group sends this value (group intervals are set below)',
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
 
         input name: 'group1ReportInterval', type: 'number', range: 1..4294967295, title: 'Group 1 Report Interval',
             description: 'Choose how frequently values will be reported for group 1 in seconds',
-            defaultValue: 5, required: true
+            defaultValue: 10, required: true
         input name: 'group2ReportInterval', type: 'number', range: 1..4294967295, title: 'Group 2 Report Interval',
             description: 'Choose how frequently values will be reported for group 2 in seconds',
-            defaultValue: 120, required: true
+            defaultValue: 60, required: true
         input name: 'group3ReportInterval', type: 'number', range: 1..4294967295, title: 'Group 3 Report Interval',
             description: 'Choose how frequently values will be reported for group 3 in seconds',
-            defaultValue: 120, required: true
+            defaultValue: 300, required: true
         input name: 'logDebugMessages', type: 'bool', title: 'Enable Debug Logging',
             defaultValue: false, required: true
     }
@@ -186,11 +239,40 @@ metadata {
     0x5A: 1 // COMMAND_CLASS_DEVICE_RESET_LOCALLY V1
 ]
 
+@Field static final Map reportBits = [
+    rptWTotal: 2,
+    rptWClamp1: 256,
+    rptWClamp2: 512,
+    rptATotal: 8,
+    rptAClamp1: 524288,
+    rptAClamp2: 1048576,
+    rptVTotal: 4,
+    rptVClamp1: 65536,
+    rptVClamp2: 131072,
+    rptKwhTotal: 1,
+    rptKwhClamp1: 2048,
+    rptKwhClamp2: 4096,
+    rptKvarTotal: 32,
+    rptKvarClamp1: 134217728,
+    rptKvarClamp2: 268435456,
+    rptKvarhTotal: 16,
+    rptKvarhClamp1: 16777216,
+    rptKvarhClamp2: 33554432
+]
+
+// Builds the bitmask for report group 1, 2 or 3 from the per-measurement dropdowns
+def getGroupMask(int group) {
+    int mask = 0
+    reportBits.each { name, bit ->
+        if ((settings[name] ?: '0').toString().toInteger() == group) mask += bit
+    }
+    return mask
+}
+
 def getRefreshAllDataCommands(){
     [
     // Whole HEM
     zwave.meterV4.meterGet(scale: 0), //kWh
-    zwave.meterV4.meterGet(scale: 1), //kVAh
     zwave.meterV4.meterGet(scale: 2), //W
     zwave.meterV4.meterGet(scale: 3), //Pulse count
     zwave.meterV4.meterGet(scale: 4), //V
@@ -201,7 +283,6 @@ def getRefreshAllDataCommands(){
 
     // Clamp 1
     zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 1).encapsulate(zwave.meterV4.meterGet(scale: 0)), //kWh
-    zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 1).encapsulate(zwave.meterV4.meterGet(scale: 1)), //kVAh
     zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 1).encapsulate(zwave.meterV4.meterGet(scale: 2)), //W
     zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 1).encapsulate(zwave.meterV4.meterGet(scale: 3)), //Pulse count
     zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 1).encapsulate(zwave.meterV4.meterGet(scale: 4)), //V
@@ -212,7 +293,6 @@ def getRefreshAllDataCommands(){
     
     // Clamp 2
     zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 2).encapsulate(zwave.meterV4.meterGet(scale: 0)), //kWh
-    zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 2).encapsulate(zwave.meterV4.meterGet(scale: 1)), //kVAh
     zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 2).encapsulate(zwave.meterV4.meterGet(scale: 2)), //W
     zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 2).encapsulate(zwave.meterV4.meterGet(scale: 3)), //Pulse count
     zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 2).encapsulate(zwave.meterV4.meterGet(scale: 4)), //V
@@ -228,25 +308,44 @@ def getRefreshAllDataCommands(){
 //
 def updated() {
     logTrace "Entering Updated"
-    logTrace "Calling initialze"
-    initialize()
-    logTrace "Calling configure"
+    // Previously this also called initialize() -> getConfig(), and configure() then scheduled
+    // getConfig() a second time. configure() already reads the config back, so just clear
+    // cached association state and configure.
+    state.clear()
     configure()
     logTrace "Exiting updated"
 }
 
 def initialize() {
+    // Runs on every hub reboot. Intentionally lightweight: no state wipe and no config read-back
+    // (use the getConfig command if you want that).
     logTrace "Entering: initialize"
-    state.clear()
-    getConfig()
-    logTrace "Exiting: initialize"
+    logInfo "Initialized ${device.displayName}"
 }
 
+// Lightweight refresh: instantaneous power only (whole meter + each clamp) = 3 Meter Gets.
+// Safe to poll. Use refreshAll for the full 27-Get dump.
 def refresh() {
     logTrace "Entering refresh"
-    logTrace "Calling runCommandsWithInterstitialDelay"
-    runCommandsWithInterstitialDelay refreshAllDataCommands
+    def nowMs = now()
+    if (state.lastRefresh && (nowMs - state.lastRefresh) < 2000) {
+        logDebug "refresh() called within 2s of previous refresh; skipping"
+        return
+    }
+    state.lastRefresh = nowMs
+    runCommandsWithInterstitialDelay([
+        zwave.meterV4.meterGet(scale: 2),
+        zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 1).encapsulate(zwave.meterV4.meterGet(scale: 2)),
+        zwave.multiChannelV4.multiChannelCmdEncap(destinationEndPoint: 2).encapsulate(zwave.meterV4.meterGet(scale: 2))
+    ], 150)
     logTrace "Exiting refresh"
+}
+
+// Full refresh of every meter scale on every endpoint (27 Gets, ~8s). Not for frequent polling.
+def refreshAll() {
+    logTrace "Entering refreshAll"
+    runCommandsWithInterstitialDelay refreshAllDataCommands
+    logTrace "Exiting refreshAll"
 }
 
 def configure() {
@@ -263,9 +362,9 @@ def configure() {
     logDebug "Setting param 8, size 1, value ${wattPctTriggerCombined.toInteger()}"
     logDebug "Setting param 9, size 1, value ${wattPctTriggerClamp1.toInteger()}"
     logDebug "Setting param 10, size 1, value ${wattPctTriggerClamp2.toInteger()}"
-    logDebug "Setting param 101, size 4, value ${group1ReportValues.collect{ it.toInteger() }.sum()}"
-    logDebug "Setting param 102, size 4, value ${group2ReportValues.collect{ it.toInteger() }.sum()}"
-    logDebug "Setting param 103, size 4, value ${group3ReportValues.collect{ it.toInteger() }.sum()}"
+    logDebug "Setting param 101, size 4, value ${getGroupMask(1)}"
+    logDebug "Setting param 102, size 4, value ${getGroupMask(2)}"
+    logDebug "Setting param 103, size 4, value ${getGroupMask(3)}"
     logDebug "Setting param 111, size 4, value ${group1ReportInterval.toInteger()}"
     logDebug "Setting param 112, size 4, value ${group2ReportInterval.toInteger()}"
     logDebug "Setting param 113, size 4, value ${group3ReportInterval.toInteger()}"
@@ -299,11 +398,11 @@ def configure() {
         // Reporting Group Configuration
 
         // Which reports need to send in Report group 1.
-        zwave.configurationV1.configurationSet(parameterNumber: 101, size: 4, scaledConfigurationValue: group1ReportValues.collect{ it.toInteger() }.sum()),
+        zwave.configurationV1.configurationSet(parameterNumber: 101, size: 4, scaledConfigurationValue: getGroupMask(1)),
         // Which reports need to send in Report group 2.
-        zwave.configurationV1.configurationSet(parameterNumber: 102, size: 4, scaledConfigurationValue: group2ReportValues.collect{ it.toInteger() }.sum()),
+        zwave.configurationV1.configurationSet(parameterNumber: 102, size: 4, scaledConfigurationValue: getGroupMask(2)),
         // Which reports need to send in Report group 3.
-        zwave.configurationV1.configurationSet(parameterNumber: 103, size: 4, scaledConfigurationValue: group3ReportValues.collect{ it.toInteger() }.sum()),
+        zwave.configurationV1.configurationSet(parameterNumber: 103, size: 4, scaledConfigurationValue: getGroupMask(3)),
         // Interval to send Report group 1.
         zwave.configurationV1.configurationSet(parameterNumber: 111, size: 4, scaledConfigurationValue: group1ReportInterval.toInteger()),
         // Interval to send Report group 2.
@@ -386,7 +485,7 @@ def resetMeterAccumulation() {
 def refreshAssociations() {
     logTrace "Entering refreshAssociations()"
 
-    commands = [
+    def commands = [
         zwave.associationV2.associationGet(groupingIdentifier: 1),
         zwave.multiChannelAssociationV3.multiChannelAssociationGet(groupingIdentifier: 1)
     ]
@@ -401,7 +500,7 @@ def setAssociations() {
     logTrace "Entering setAssociations"
 
     logTrace "Iterating on associatedNodes"
-    state.associatedNodes[1].each { node ->
+    (state.associatedNodes?.getAt(1) ?: []).each { node ->
         logTrace "Removing node: $node"
         runCommand(zwave.associationV2.associationRemove(groupingIdentifier: 1, nodeId: node.toInteger()))
         pauseExecution(1)
@@ -410,16 +509,19 @@ def setAssociations() {
     refreshAssociations()
     pauseExecution(5)
     logTrace "Iterating on multiChannelAssociations"
-    state.multiChannelAssociations[1].each { node ->
-        logTrace "Removing node: $node"
-        runCommand(zwave.multiChannelAssociationV3.multiChannelAssociationRemove(groupingIdentifier: 1, nodeId: node))
+    def mcNodes = (state.multiChannelAssociations?.getAt(1) ?: []).collect { it as Integer }
+    if (mcNodes) {
+        // nodeId must be a List here; the original passed a bare Integer and threw a GroovyCastException,
+        // which aborted this method before the hub association was re-added.
+        logTrace "Removing multi-channel nodes: $mcNodes"
+        runCommand(zwave.multiChannelAssociationV3.multiChannelAssociationRemove(groupingIdentifier: 1, nodeId: mcNodes))
         pauseExecution(1)
     }
     logTrace "Refreshing Associations"
     refreshAssociations()
     pauseExecution(5)
     logTrace "Iterating on multiChannelAssociationsMultiChannelNodeIDs"
-    state.multiChannelAssociationsMultiChannelNodeIDs[1].each{ nodeAssociation ->
+    (state.multiChannelAssociationsMultiChannelNodeIDs?.getAt(1) ?: []).each{ nodeAssociation ->
         logTrace "Removing node: $nodeAssociation"
         runCommand(zwave.multiChannelAssociationV3.multiChannelAssociationRemove(groupingIdentifier: 1, multiChannelNodeIds: nodeAssociation))
         pauseExecution(1)
@@ -474,20 +576,20 @@ def zwaveEvent(hubitat.zwave.commands.manufacturerspecificv2.ManufacturerSpecifi
 //COMMAND_CLASS_METER V4
 def zwaveEvent(hubitat.zwave.commands.meterv4.MeterReport cmd, int endpoint = 0) {
     logTrace 'zwaveEvent(hubitat.zwave.commands.meterv4.MeterReport cmd, int clampNo = 0)'
-    logTrace cmd
-    cmd.properties.each { p -> logTrace "${p.key} => ${p.value}"}
-
     def source = endpoint == 0 ? '' : "-Clamp-$endpoint"
 
-    def label = Null
+    def label = null
+    def unit = null
     switch (cmd.scale){
         case 0: //kWh
             unit = 'kWh'
             label = 'energy'
             break
-        case 1: //kVAh
-            unit = 'kVAh'
-            label = 'kVAh'
+        case 1: // NOTE: this meter's pushed (group) Current reports arrive with scale 1, not 5
+                // (the high scale bit is missing; Voltage arrives as 0 the same way). kVAh is never
+                // requested, so scale 1 is treated as Current. Do not push Voltage: it would look like kWh.
+            unit = 'A'
+            label = 'current'
             break
         case 2: //W
             unit = 'W'
@@ -521,12 +623,12 @@ def zwaveEvent(hubitat.zwave.commands.meterv4.MeterReport cmd, int endpoint = 0)
                     break
                 default:
                     logErr "Scale not implemented. ${cmd.scale}, ${cmd.scale2}: ${cmd.scaledMeterValue}"
-                    break
+                    return
             }
             break
         default:
             logWarn "Scale not implemented. ${cmd.scale}, ${cmd.scale2}: ${cmd.scaledMeterValue}"
-            break
+            return
     }
     logDebug "Got message for endpoint: $endpoint for scale: $cmd.scale, scale2: $cmd.scale2 value: $cmd.scaledMeterValue"
     sendEvent(name: "$label$source", value: cmd.scaledMeterValue.toFloat(), unit: unit)
@@ -616,12 +718,12 @@ def runCommandsWithInterstitialDelay(commands, delay = 300) {
     logTrace "Entering runCommandsWithInterstitialDelay"
 
     logTrace "Calling delayBetween"
-    commandsWithDelays = delayBetween(commands.collect { command -> zwaveSecureEncap command }, delay)
+    def commandsWithDelays = delayBetween(commands.collect { command -> zwaveSecureEncap command }, delay)
 
     commandsWithDelays.each { command -> logTrace command }
 
     logTrace "Generating hubMultiAction"
-    multiAction = new hubitat.device.HubMultiAction(commandsWithDelays, hubitat.device.Protocol.ZWAVE)
+    def multiAction = new hubitat.device.HubMultiAction(commandsWithDelays, hubitat.device.Protocol.ZWAVE)
 
     logTrace "Sending multiAction"
     sendHubCommand multiAction
@@ -633,7 +735,7 @@ def runCommand(command) {
     logTrace "Entering runCommand"
 
     logTrace "Generating hubAction for command ${zwaveSecureEncap(command)}"
-    action = new hubitat.device.HubAction(zwaveSecureEncap(command), hubitat.device.Protocol.ZWAVE)
+    def action = new hubitat.device.HubAction(zwaveSecureEncap(command), hubitat.device.Protocol.ZWAVE)
 
     logTrace "Sending hubAction"
     sendHubCommand action

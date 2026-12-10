@@ -124,19 +124,19 @@ metadata {
             options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
         input name: 'rptAClamp1', type: 'enum', title: 'Current (A) - Clamp 1',
             description: 'Which report group sends this value (group intervals are set below)',
-            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '1', required: true
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '2', required: true
         input name: 'rptAClamp2', type: 'enum', title: 'Current (A) - Clamp 2',
             description: 'Which report group sends this value (group intervals are set below)',
-            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '1', required: true
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '2', required: true
         input name: 'rptVTotal', type: 'enum', title: 'Voltage (V) - Total',
             description: 'Which report group sends this value (group intervals are set below)',
-            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '2', required: true
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
         input name: 'rptVClamp1', type: 'enum', title: 'Voltage (V) - Clamp 1',
             description: 'Which report group sends this value (group intervals are set below)',
-            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '2', required: true
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
         input name: 'rptVClamp2', type: 'enum', title: 'Voltage (V) - Clamp 2',
             description: 'Which report group sends this value (group intervals are set below)',
-            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '2', required: true
+            options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '0', required: true
         input name: 'rptKwhTotal', type: 'enum', title: 'Energy (kWh) - Total',
             description: 'Which report group sends this value (group intervals are set below)',
             options: [ '0': 'Not reported', '1': 'Group 1', '2': 'Group 2', '3': 'Group 3' ], defaultValue: '3', required: true
@@ -167,10 +167,10 @@ metadata {
 
         input name: 'group1ReportInterval', type: 'number', range: 1..4294967295, title: 'Group 1 Report Interval',
             description: 'Choose how frequently values will be reported for group 1 in seconds',
-            defaultValue: 10, required: true
+            defaultValue: 15, required: true
         input name: 'group2ReportInterval', type: 'number', range: 1..4294967295, title: 'Group 2 Report Interval',
             description: 'Choose how frequently values will be reported for group 2 in seconds',
-            defaultValue: 60, required: true
+            defaultValue: 30, required: true
         input name: 'group3ReportInterval', type: 'number', range: 1..4294967295, title: 'Group 3 Report Interval',
             description: 'Choose how frequently values will be reported for group 3 in seconds',
             defaultValue: 300, required: true

@@ -16,6 +16,8 @@ This driver is in `BETA` status and is considered a *MVP* (Minimum Viable Produc
 
 Hubitat does not support multi-select options in *driver* preferences, so each measurement has its own dropdown that assigns it to a report group (`Group 1`, `Group 2`, `Group 3`) or `Not reported`. The driver adds up the matching bits for parameters 101-103 itself. The interval for each group is set in seconds with the `Group N Report Interval` preferences.
 
+The defaults are: Group 1 (15 s) Power for the total and both clamps; Group 2 (30 s) Current for both clamps; Group 3 (300 s) Energy for the total and both clamps; Voltage not reported (see Known Issues).
+
 An example that keeps Z-Wave traffic low while logging per-clamp values:
 
 - Group 1 (15 s): Power (W) for Clamp 1 and Clamp 2
